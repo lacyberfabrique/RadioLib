@@ -1942,14 +1942,21 @@ int16_t LoRaWANNode::parseDownlink(uint8_t* data, size_t* len, uint8_t window, L
 
   bool isConfirmedDown = false;
 
-  // do some housekeeping for normal Class A downlinks (not allowed for Class B/C)
-  if(window < RADIOLIB_LORAWAN_RX_BC) {
-    // if this is a confirmed frame, save the downlink number (only app frames can be confirmed)
-    if((downlinkMsg[RADIOLIB_LORAWAN_FHDR_LEN_START_OFFS] & 0xFE) == RADIOLIB_LORAWAN_MHDR_MTYPE_CONF_DATA_DOWN) {
+  // check if this is a confirmed downlink frame (applies to Class A and Class C)
+  // only app frames can be confirmed, and only for unicast (not multicast)
+  // Note: This was previously only handled for Class A (window < RX_BC), but Class C
+  // downlinks also need to set confFCntDown so the ACK flag is set in the next uplink
+  if((downlinkMsg[RADIOLIB_LORAWAN_FHDR_LEN_START_OFFS] & 0xFE) == RADIOLIB_LORAWAN_MHDR_MTYPE_CONF_DATA_DOWN) {
+    if(!(this->multicast && window == RADIOLIB_LORAWAN_RX_BC)) {
+      // for Class A and Class C: use aFCntDown (only app downlinks can be confirmed)
+      // aFCntDown was already updated above for app downlinks
       this->confFCntDown = this->aFCntDown;
       isConfirmedDown = true;
     }
+  }
 
+  // do some housekeeping for normal Class A downlinks (not allowed for Class B/C)
+  if(window < RADIOLIB_LORAWAN_RX_BC) {
     // a Class A downlink was received, so restart the ADR counter with the next uplink
     this->adrFCnt = this->getFCntUp() + 1;
 
